@@ -1,0 +1,47 @@
+name: Build OFX bundle
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14        # universal binary (Apple Silicon + Intel)
+            name: macOS
+          - os: windows-latest
+            name: Windows
+          - os: ubuntu-22.04
+            name: Linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.name == 'Linux' && '-DROUGHEN_BUILD_TESTS=ON' || '' }}
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Smoke test (Linux)
+        if: matrix.name == 'Linux'
+        run: |
+          mkdir -p build/out
+          ./build/mini_host build/RoughenEdges.ofx.bundle/Contents/Linux-x86-64/RoughenEdges.ofx build/out float
+
+      - name: Ad-hoc sign (macOS)
+        if: matrix.name == 'macOS'
+        run: codesign --force --sign - build/RoughenEdges.ofx.bundle/Contents/MacOS/RoughenEdges.ofx
+
+      - name: Stage bundle
+        run: cmake -E copy_directory build/RoughenEdges.ofx.bundle package/RoughenEdges.ofx.bundle
+
+      # The downloaded zip contains the RoughenEdges.ofx.bundle folder, ready to copy.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RoughenEdges-${{ matrix.name }}
+          path: package
