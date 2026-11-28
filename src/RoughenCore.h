@@ -33,6 +33,9 @@ enum ViewMode { kViewResult = 0, kViewMatte = 1 };
 enum StrokePosition { kStrokeOutside = 0, kStrokeCenter = 1, kStrokeInside = 2 };
 enum StrokeTexture { kStrokeMatchEdge = 0, kStrokeSmooth = 1, kStrokeExtraRough = 2 };
 
+// Width of the anti-aliasing filter in render pixels (linear box filter).
+constexpr double kAAPixels = 1.25;
+
 struct Params {
     // Shape
     int shapeSource = kShapeRoundedRect;
@@ -135,6 +138,8 @@ private:
     double softness;           // edge ramp width (canonical)
     double bandInside;         // how deep inside the edge anything can change
     double opening;            // rounding radius used in Clip Alpha mode (render px)
+    double strokeInset = 0;    // how far the picture is shrunk for an Inside/Center border
+    double aaWidth = 1;        // anti-aliasing filter width (canonical)
     double strokeLo = 0, strokeHi = 0; // stroke inner/outer offsets from the edge (canonical)
     double outsideReach = 0;   // beyond this distance outside the edge nothing is drawn
 

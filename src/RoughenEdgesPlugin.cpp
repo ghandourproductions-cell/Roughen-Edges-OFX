@@ -281,9 +281,10 @@ OfxStatus describeInContext(OfxImageEffectHandle effect, const Variant& v) {
                  12, 0, 2000, 0, 100, 0.5, 2);
     defineRGB(ps, pn::StrokeColor, "Color", "Colour of the outer border.", G, 1, 1, 1);
     defineDouble(ps, pn::StrokeOpacity, "Opacity", "Opacity of the outer border, in %.", G, 100, 0, 100, 0, 100, 1, 1);
-    defineChoice(ps, pn::StrokePosition, "Position", "Outside grows the border outward from the edge (needs room "
-                 "around the shape, e.g. Width/Height below 100%). Center straddles the edge. Inside eats into the "
-                 "picture, which works on full-frame clips.", G, rough::kStrokeOutside, {"Outside", "Center", "Inside"});
+    defineChoice(ps, pn::StrokePosition, "Position", "Where the border sits relative to the shape set by Width/Height. "
+                 "Outside: around it (needs room, e.g. Width/Height below 100%). Center: half in, half out. Inside: "
+                 "within it, shrinking the picture - use this on full-frame clips. The picture always keeps the full "
+                 "Corner Radius and the border wraps it with matching corners.", G, rough::kStrokeOutside, {"Outside", "Center", "Inside"});
     defineChoice(ps, pn::StrokeTexture, "Texture", "Match Edge: the border copies the roughened edge. Smooth: the "
                  "outer side of the border stays clean and rounded. Extra Rough: adds its own roughness to the outer "
                  "side.", G, rough::kStrokeMatchEdge, {"Match Edge", "Smooth", "Extra Rough"});

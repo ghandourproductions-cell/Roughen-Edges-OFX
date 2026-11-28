@@ -143,8 +143,16 @@ Renderer::Renderer(const Params& p, const FrameInfo& f, const ImageView& s, cons
     const double rodW = F.rodX2 - F.rodX1, rodH = F.rodY2 - F.rodY1;
     rcx = 0.5 * (F.rodX1 + F.rodX2) + P.posX * 0.01 * rodW;
     rcy = 0.5 * (F.rodY1 + F.rodY2) + P.posY * 0.01 * rodH;
-    rbx = std::max(0.0, 0.5 * P.sizeX * 0.01 * rodW);
-    rby = std::max(0.0, 0.5 * P.sizeY * 0.01 * rodH);
+    // With an Inside / Center outer border the picture is shrunk by the part of the border that
+    // sits inside the shape, so the picture keeps its full corner radius and the border wraps
+    // around it with concentric corners (radius + border width).
+    strokeInset = 0.0;
+    if (P.strokeEnable && P.strokeWidth > 0.0 && !P.invert) {
+        if (P.strokePosition == kStrokeInside) strokeInset = P.strokeWidth;
+        else if (P.strokePosition == kStrokeCenter) strokeInset = 0.5 * P.strokeWidth;
+    }
+    rbx = std::max(0.0, 0.5 * P.sizeX * 0.01 * rodW - strokeInset);
+    rby = std::max(0.0, 0.5 * P.sizeY * 0.01 * rodH - strokeInset);
     const double rmax = std::min(rbx, rby);
     auto cr = [&](double r) { return std::clamp(r, 0.0, rmax); };
     if (P.independentCorners) {
@@ -174,7 +182,8 @@ Renderer::Renderer(const Params& p, const FrameInfo& f, const ImageView& s, cons
 
     const bool hardEdge = (P.edgeType == kEdgeClean || P.edgeType == kEdgeCut);
     softness = hardEdge ? 0.0 : P.border * 0.6 / (1.0 + 2.0 * std::max(0.0, P.edgeSharpness));
-    double ramp = pixelCanon + softness + 2.0 * std::max(0.0, P.feather);
+    aaWidth = kAAPixels * pixelCanon;
+    double ramp = aaWidth + softness + 2.0 * std::max(0.0, P.feather);
 
     double extra = 0.0;
     switch (P.edgeType) {
@@ -190,16 +199,13 @@ Renderer::Renderer(const Params& p, const FrameInfo& f, const ImageView& s, cons
     opening = 0.0;
 
     outsideReach = ramp;
-    if (P.strokeEnable && P.strokeWidth > 0.0) {
-        const double W = P.strokeWidth;
-        switch (P.strokePosition) {
-            case kStrokeCenter: strokeLo = -0.5 * W; strokeHi = 0.5 * W; break;
-            case kStrokeInside: strokeLo = -W; strokeHi = 0.0; break;
-            default: strokeLo = 0.0; strokeHi = W; break;
-        }
-        bandInside += -strokeLo + border + ramp;
+    if (P.strokeEnable && P.strokeWidth > 0.0 && !P.invert) {
+        // The border always runs from the (inset) picture edge outward by its width.
+        strokeLo = 0.0;
+        strokeHi = P.strokeWidth;
+        bandInside += border + ramp;
         if (P.strokeTexture == kStrokeExtraRough) bandInside += std::max(0.0, P.strokeRoughness);
-        outsideReach = ramp + std::max(0.0, strokeHi);
+        outsideReach = ramp + strokeHi;
     }
 }
 
@@ -288,6 +294,11 @@ void Renderer::computeAlphaField(const ParallelFor& pf) {
     });
 
     // Round convex corners with a morphological opening of radius r.
+    if (strokeInset > 0.0) {
+        const float inset = (float)(strokeInset * rs);
+        rowsDo([&](size_t k) { field[k] += inset; });
+    }
+
     const double r = std::max(0.0, P.radius) * rs;
     if (r >= 0.5) {
         std::vector<float>& g = gOut; // reuse
@@ -328,7 +339,8 @@ void Renderer::renderRows(int y0, int y1) const {
     if (W <= 0) return;
     std::vector<float> row(4 * (size_t)W);
 
-    const double ramp = pixelCanon + softness + 2.0 * std::max(0.0, P.feather);
+    const double ramp = aaWidth + softness + 2.0 * std::max(0.0, P.feather);
+    const double softFrac = ramp > 0 ? 1.0 - aaWidth / ramp : 0.0;
     const bool roughen = P.edgeType != kEdgeClean && P.border > 0.0;
     const double border = std::max(0.0, P.border);
     const double infl = clamp01(P.fractalInfluence);
@@ -366,7 +378,7 @@ void Renderer::renderRows(int y0, int y1) const {
 
             auto cov = [&](double dist) { // anti-aliased coverage of "dist < 0"
                 double t = clamp01(0.5 - dist / ramp);
-                return t * t * (3.0 - 2.0 * t);
+                return lerp(t, t * t * (3.0 - 2.0 * t), softFrac);
             };
             double mask, tint = 0.0, darken = 0.0;
             double cI = 1.0, cO = 1.0; // stroke inner / outer coverage
